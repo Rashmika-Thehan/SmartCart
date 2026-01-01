@@ -1,7 +1,10 @@
-const options = () => {
-  return (
-    <div>options</div>
-  )
-}
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import OptionsApp from './OptionsApp';
+import './index.css';
 
-export default options
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <OptionsApp />
+  </React.StrictMode>
+);
