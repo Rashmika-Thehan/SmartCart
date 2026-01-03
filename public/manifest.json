@@ -15,7 +15,7 @@
 
     "content_scripts":[
         {
-            "matches": ["https://www.daraz.lk/*"],
+            "matches": ["*://*.daraz.lk/*"],
             "js": ["content.js"]
         }
     ],
@@ -23,7 +23,7 @@
     "web_accessible_resources": [
         {
             "resources": ["assets/*.css"], 
-            "matches": ["https://www.daraz.lk/*"]
+            "matches": ["*://*.daraz.lk/*"]
         }
     ],
 
@@ -33,5 +33,6 @@
     },
 
     "options_page":"options.html",
-    "host_permissions":["<all_urls>"]
+    "host_permissions":["https://api.mistral.ai/*",
+                        "*://*.daraz.lk/*"]
 }

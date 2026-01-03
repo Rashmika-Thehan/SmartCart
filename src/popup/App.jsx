@@ -4,20 +4,101 @@ function App() {
   const [status, setStatus] = useState('idle');
   const [result, setResult] = useState(null);
 
+  async function analyzeWithMistral(reviews, apiKey) {
+    const reviewData = reviews.map(r => `Rating: ${r.rating || 'Not provided'} stars | Review: ${r.text}`).join("\n---\n");
+
+    const prompt = `You are an expert e-commerce analyst. Analyze the following product reviews from Daraz Sri Lanka. 
+                    Many reviews are in Sinhalese or "Singlish"; please translate and factor them into your analysis.
+
+                    Input Data (Reviews & Ratings):
+                    "${reviewData}"
+
+                    Task:
+                    1. Calculate a "Trust Score" (0-100) by balancing the average star rating with the consistency of the review text.
+                    2. Determine the overall Sentiment (e.g., "Highly Positive", "Mixed", "Negative").
+                    3. Write a concise "AI Summary" (max 4 sentences) that covers the majority consensus.
+                    4. Identify the top 4-5 specific Pros and Cons mentioned most frequently.
+
+                    Return ONLY a JSON object with this exact structure for my UI:
+                    {
+                      "sentiment": "string",
+                      "score": number,
+                      "summary": "string",
+                      "pros": ["string", "string"],
+                      "cons": ["string", "string"]
+                    }`;
+
+    const response = await fetch("https://api.mistral.ai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: "mistral-small-latest",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" }
+      })
+    });
+
+    if (!response.ok) throw new Error(`API Error: ${response.statusText}`);
+
+    const data = await response.json();
+    return JSON.parse(data.choices[0].message.content);
+  }
+
   const handleAnalyze = () => {
     setStatus('loading');
-    // Here you will eventually call your background/content script logic
-    // Simulating a delay for now:
-    setTimeout(() => {
-      setResult({
-        sentiment: "Highly Positive",
-        score: 88,
-        summary: "Most users praise the build quality, though some mention slow delivery.",
-        pros: ["Genuine product", "Good packaging"],
-        cons: ["Delivery delay"]
+
+    //Fetch the API key from sync storage
+    chrome.storage.sync.get(["mistralApiKey"], ({ mistralApiKey }) => {
+      console.log("API KEY:", mistralApiKey ? "Found" : "Missing");
+
+      if (!mistralApiKey) {
+        alert("Please set your Mistral API key in Settings.");
+        setStatus('idle');
+        return;
+      }
+
+      // 2. Query the active Daraz tab
+      chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+        if (!tab) {
+          setStatus('idle');
+          return;
+        }
+
+        // 3. Request reviews from content.js (matches your "GET_REVIEWS" type)
+        chrome.tabs.sendMessage(tab.id, { type: "GET_REVIEWS" }, async (response) => {
+          
+          // Handle runtime connection errors
+          if (chrome.runtime.lastError) {
+            console.error("Error:", chrome.runtime.lastError.message);
+            alert("Please refresh the Daraz page and try again.");
+            setStatus('idle');
+            return;
+          }
+
+          if (!response || !response.reviews || response.reviews.length === 0) {
+            alert("No reviews found on this page.");
+            setStatus('idle');
+            return;
+          }
+
+          // 4. Send reviews to Mistral for analysis
+          try {
+            console.log("Calling Mistral API...");
+            const aiResult = await analyzeWithMistral(response.reviews, mistralApiKey);
+            
+            setResult(aiResult);
+            setStatus('success');
+          } catch (error) {
+            console.error("Mistral AI Error:", error);
+            alert("AI Analysis failed: " + error.message);
+            setStatus('idle');
+          }
+        });
       });
-      setStatus('success');
-    }, 2000);
+    });
   };
 
   return (
@@ -56,7 +137,7 @@ function App() {
         {status === 'loading' && (
           <div className="flex flex-col items-center justify-center h-full space-y-4">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#f85606]"></div>
-            <p className="text-[#f85606] font-medium animate-pulse">Scanning reviews with Gemini...</p>
+            <p className="text-[#f85606] font-medium animate-pulse">Scanning reviews with AI...</p>
           </div>
         )}
 
